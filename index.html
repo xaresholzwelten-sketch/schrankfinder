@@ -92,13 +92,15 @@ dialog::backdrop{background:#000b}.modal{padding:22px}.modalhead{display:flex;ju
   <label>Besonderheiten</label><textarea id="special" placeholder="Zusätzliche Hinweise zum Schrank…"></textarea>
   <label>Foto des Typenschilds</label><input id="photo" type="file" accept="image/*" capture="environment" onchange="previewPhoto(event)">
   <img id="photoPreview" alt="Foto-Vorschau" style="display:none;max-width:100%;max-height:160px;margin-top:9px;border-radius:8px">
-  <div class="actions" style="margin-top:12px"><button type="button" class="secondary" onclick="readPhotoText()">Foto-Texterkennung (Demo)</button><button type="button" class="secondary" onclick="getGPS()">GPS-Position übernehmen</button></div>
-  <p class="small muted" id="ocrStatus">OCR: In dieser PC-Vorschau nicht integriert. In der Android-App ist ML Kit vorgesehen.</p>
+  <div class="actions" style="margin-top:12px"><button type="button" class="secondary" id="ocrButton" onclick="readPhotoText()">Typenschild auslesen</button><button type="button" class="secondary" onclick="getGPS()">GPS-Position übernehmen</button></div>
+  <p class="small muted" id="ocrStatus">OCR: Foto auswählen und „Typenschild auslesen“ drücken. Die Erkennung läuft kostenlos im Browser; beim ersten Mal werden Sprachdaten aus dem Internet geladen.</p>
+  <label for="ocrText">Erkannter Text (prüfen und bei Bedarf kopieren)</label><textarea id="ocrText" readonly placeholder="Hier erscheint der erkannte Typenschildtext…" style="min-height:110px"></textarea>
   <p class="small muted" id="gpsStatus">Noch keine GPS-Position erfasst.</p>
   <div class="modalfoot"><button type="button" class="secondary" onclick="closeDialog('cabinetDialog')">Abbrechen</button><button>Schrank speichern</button></div>
 </form></dialog>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script>
 function makeId(){return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'id-'+Date.now()+'-'+Math.random().toString(16).slice(2)}
 function loadData(){
@@ -227,7 +229,7 @@ function saveCustomer(e){
  if(id)data.customers=data.customers.map(x=>x.id===id?c:x);else{data.customers.push(c);selected=c.id}
  closeDialog('customerDialog');persist();
 }
-function openCabinet(id=null){const x=data.cabinets.find(x=>x.id===id);$('cabinetDialogTitle').textContent=x?'Schrank bearbeiten':'Sicherheitsschrank erfassen';$('cabinetId').value=x?.id||'';$('serial').value=x?.serial||'';$('model').value=x?.model||'';$('year').value=x?.year||'';$('special').value=x?.special||'';photoData=x?.photo||'';gps=x?.lat!=null?{lat:x.lat,lng:x.lng}:null;$('photo').value='';$('photoPreview').style.display=photoData?'block':'none';if(photoData)$('photoPreview').src=photoData;$('gpsStatus').textContent=gps?`GPS: ${gps.lat.toFixed(6)}, ${gps.lng.toFixed(6)}`:'Noch keine GPS-Position erfasst.';$('cabinetDialog').showModal()}
+function openCabinet(id=null){const x=data.cabinets.find(x=>x.id===id);$('cabinetDialogTitle').textContent=x?'Schrank bearbeiten':'Sicherheitsschrank erfassen';$('cabinetId').value=x?.id||'';$('serial').value=x?.serial||'';$('model').value=x?.model||'';$('year').value=x?.year||'';$('special').value=x?.special||'';photoData=x?.photo||'';gps=x?.lat!=null?{lat:x.lat,lng:x.lng}:null;$('photo').value='';$('ocrText').value='';$('ocrStatus').textContent='Foto auswählen und „Typenschild auslesen“ drücken. Die Erkennung läuft kostenlos im Browser.';$('ocrButton').disabled=false;$('ocrButton').textContent='Typenschild auslesen';$('photoPreview').style.display=photoData?'block':'none';if(photoData)$('photoPreview').src=photoData;$('gpsStatus').textContent=gps?`GPS: ${gps.lat.toFixed(6)}, ${gps.lng.toFixed(6)}`:'Noch keine GPS-Position erfasst.';$('cabinetDialog').showModal()}
 function editCabinet(id){openCabinet(id)}
 function saveCabinet(e){
  e.preventDefault();
@@ -240,7 +242,36 @@ function saveCabinet(e){
 function deleteCabinet(id){if(confirm('Diesen Schrank wirklich löschen?')){data.cabinets=data.cabinets.filter(x=>x.id!==id);persist()}}
 function closeDialog(id){$(id).close()}
 function previewPhoto(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{photoData=r.result;$('photoPreview').src=photoData;$('photoPreview').style.display='block'};r.readAsDataURL(f)}
-function readPhotoText(){$('ocrStatus').textContent='Die Texterkennung ist in dieser HTML-Demo nicht verfügbar. Bitte Felder manuell ausfüllen. Die Android-Version verwendet ML Kit OCR.'}
+async function readPhotoText(){
+ const file=$('photo').files?.[0];
+ if(!file){$('ocrStatus').textContent='Bitte zuerst ein Foto des Typenschilds aufnehmen oder auswählen.';return}
+ if(!window.Tesseract){$('ocrStatus').textContent='OCR-Bibliothek konnte nicht geladen werden. Bitte Internetverbindung prüfen und die Seite neu laden.';return}
+ const btn=$('ocrButton');btn.disabled=true;btn.textContent='Erkennung läuft…';$('ocrStatus').textContent='Bild wird vorbereitet und gelesen. Das kann je nach Foto 10–40 Sekunden dauern…';$('ocrText').value='';
+ try{
+  const worker=await Tesseract.createWorker('deu+eng',1,{logger:m=>{
+   if(m.status==='recognizing text')$('ocrStatus').textContent='Texterkennung: '+Math.round((m.progress||0)*100)+' %';
+   else if(m.status==='loading language traineddata')$('ocrStatus').textContent='Lade deutsche/englische Erkennungsdaten…';
+  }});
+  const result=await worker.recognize(file);
+  await worker.terminate();
+  const text=(result.data.text||'').trim();
+  $('ocrText').value=text;
+  if(!text){$('ocrStatus').textContent='Kein lesbarer Text erkannt. Bitte ein scharfes, gut beleuchtetes Foto möglichst frontal aufnehmen.';return}
+  // Conservative suggestions: only fill empty fields; user must verify all values.
+  const lines=text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  const serialPatterns=[/(?:serien(?:nummer|\s*nr\.?|\s*no\.?)|serial(?:\s*(?:number|no\.?))?|s\/n|sn)\s*[:#-]?\s*([A-Z0-9][A-Z0-9./_-]{3,})/i];
+  const modelPatterns=[/(?:modell|model|typ|type)\s*[:#-]?\s*([A-Z0-9][A-Z0-9 ._/-]{1,30})/i];
+  let serial=''; for(const re of serialPatterns){const m=text.match(re);if(m){serial=m[1].trim().split(/\s{2,}/)[0];break}}
+  let model=''; for(const re of modelPatterns){const m=text.match(re);if(m){model=m[1].trim().replace(/[,:;]+$/,'');break}}
+  const yearMatch=text.match(/(?:baujahr|year|jahr|manufactured|hergestellt)\s*[:#-]?\s*((?:19|20)\d{2})/i)||text.match(/\b((?:19|20)\d{2})\b/);
+  let filled=[];
+  if(serial&&!$('serial').value.trim()){$('serial').value=serial;filled.push('Seriennummer')}
+  if(model&&!$('model').value.trim()){$('model').value=model;filled.push('Modell')}
+  if(yearMatch&&!$('year').value.trim()){$('year').value=yearMatch[1];filled.push('Baujahr')}
+  $('ocrStatus').textContent='Erkennung abgeschlossen. '+(filled.length?'Vorschläge eingetragen: '+filled.join(', ')+'. ':'')+'Bitte Seriennummer, Modell und Baujahr mit dem Typenschild vergleichen und korrigieren. Der erkannte Text steht unten.';
+ }catch(err){console.error(err);$('ocrStatus').textContent='Texterkennung fehlgeschlagen: '+(err?.message||'Unbekannter Fehler')+'. Bitte Internetverbindung prüfen und ein anderes Foto versuchen.'}
+ finally{btn.disabled=false;btn.textContent='Typenschild auslesen'}
+}
 function getGPS(){if(!navigator.geolocation){$('gpsStatus').textContent='GPS/Standort im Browser nicht verfügbar.';return}$('gpsStatus').textContent='Standort wird ermittelt…';navigator.geolocation.getCurrentPosition(p=>{gps={lat:p.coords.latitude,lng:p.coords.longitude};$('gpsStatus').textContent=`GPS übernommen: ${gps.lat.toFixed(6)}, ${gps.lng.toFixed(6)}`},err=>{$('gpsStatus').textContent='Standort nicht verfügbar. Bitte Browser-Berechtigung prüfen.'},{enableHighAccuracy:true,timeout:12000})}
 function showTab(tab){$('cabinetList').hidden=tab!=='list';$('mapPanel').hidden=tab!=='map';$('listTab').classList.toggle('active',tab==='list');$('mapTab').classList.toggle('active',tab==='map');if(tab==='map')setTimeout(drawMap,150)}
 function drawMap(){const points=data.cabinets.filter(x=>x.customerId===selected&&x.lat!=null&&x.lng!=null);if(!window.L){$('map').innerHTML='<div class="empty">Kartenbibliothek konnte nicht geladen werden. Internetverbindung prüfen.</div>';return}if(!mapObj){mapObj=L.map('map').setView(points.length?[points[0].lat,points[0].lng]:[51.1657,10.4515],points.length?13:6);

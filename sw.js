@@ -1,4 +1,4 @@
-const CACHE_NAME = 'schrankmanager-v2';
+const CACHE_NAME = 'schrankmanager-v3-ocr';
 const CORE_FILES = [
   './',
   './index.html',
