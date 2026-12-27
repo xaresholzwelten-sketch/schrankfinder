@@ -242,23 +242,53 @@ function saveCabinet(e){
 function deleteCabinet(id){if(confirm('Diesen Schrank wirklich löschen?')){data.cabinets=data.cabinets.filter(x=>x.id!==id);persist()}}
 function closeDialog(id){$(id).close()}
 function previewPhoto(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{photoData=r.result;$('photoPreview').src=photoData;$('photoPreview').style.display='block'};r.readAsDataURL(f)}
+// OCR-Arbeiter nur einmal pro App-Sitzung laden und danach wiederverwenden.
+let ocrWorkerPromise = null;
+async function getOcrWorker(){
+ if(!ocrWorkerPromise){
+  ocrWorkerPromise=Tesseract.createWorker('deu+eng',1,{logger:m=>{
+   if(m.status==='recognizing text')$('ocrStatus').textContent='Texterkennung: '+Math.round((m.progress||0)*100)+' %';
+   else if(m.status==='loading language traineddata')$('ocrStatus').textContent='Lade Sprachdaten (nur beim ersten Mal)…';
+   else if(m.status==='initializing tesseract')$('ocrStatus').textContent='OCR wird einmalig gestartet…';
+  }}).catch(err=>{ocrWorkerPromise=null;throw err});
+ }
+ return ocrWorkerPromise;
+}
+// Große Handyfotos verkleinern; das Originalfoto bleibt unverändert gespeichert.
+async function prepareOcrImage(file){
+ const bitmap=await createImageBitmap(file);
+ const maxSide=1800, scale=Math.min(1,maxSide/Math.max(bitmap.width,bitmap.height));
+ const canvas=document.createElement('canvas');
+ canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+ canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+ const ctx=canvas.getContext('2d',{willReadFrequently:true});
+ ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+ bitmap.close?.();
+ // Leichte Graustufen-/Kontrastanpassung hilft bei vielen Typenschildern.
+ const image=ctx.getImageData(0,0,canvas.width,canvas.height);
+ const d=image.data;
+ for(let i=0;i<d.length;i+=4){
+  const gray=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];
+  const value=Math.max(0,Math.min(255,(gray-128)*1.18+128));
+  d[i]=d[i+1]=d[i+2]=value;
+ }
+ ctx.putImageData(image,0,0);
+ return canvas;
+}
 async function readPhotoText(){
  const file=$('photo').files?.[0];
  if(!file){$('ocrStatus').textContent='Bitte zuerst ein Foto des Typenschilds aufnehmen oder auswählen.';return}
  if(!window.Tesseract){$('ocrStatus').textContent='OCR-Bibliothek konnte nicht geladen werden. Bitte Internetverbindung prüfen und die Seite neu laden.';return}
- const btn=$('ocrButton');btn.disabled=true;btn.textContent='Erkennung läuft…';$('ocrStatus').textContent='Bild wird vorbereitet und gelesen. Das kann je nach Foto 10–40 Sekunden dauern…';$('ocrText').value='';
+ const btn=$('ocrButton');btn.disabled=true;btn.textContent='Erkennung läuft…';$('ocrStatus').textContent='Foto wird für das Handy optimiert…';$('ocrText').value='';
  try{
-  const worker=await Tesseract.createWorker('deu+eng',1,{logger:m=>{
-   if(m.status==='recognizing text')$('ocrStatus').textContent='Texterkennung: '+Math.round((m.progress||0)*100)+' %';
-   else if(m.status==='loading language traineddata')$('ocrStatus').textContent='Lade deutsche/englische Erkennungsdaten…';
-  }});
-  const result=await worker.recognize(file);
-  await worker.terminate();
+  const image=await prepareOcrImage(file);
+  $('ocrStatus').textContent='OCR wird vorbereitet…';
+  const worker=await getOcrWorker();
+  const result=await worker.recognize(image);
   const text=(result.data.text||'').trim();
   $('ocrText').value=text;
   if(!text){$('ocrStatus').textContent='Kein lesbarer Text erkannt. Bitte ein scharfes, gut beleuchtetes Foto möglichst frontal aufnehmen.';return}
   // Conservative suggestions: only fill empty fields; user must verify all values.
-  const lines=text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
   const serialPatterns=[/(?:serien(?:nummer|\s*nr\.?|\s*no\.?)|serial(?:\s*(?:number|no\.?))?|s\/n|sn)\s*[:#-]?\s*([A-Z0-9][A-Z0-9./_-]{3,})/i];
   const modelPatterns=[/(?:modell|model|typ|type)\s*[:#-]?\s*([A-Z0-9][A-Z0-9 ._/-]{1,30})/i];
   let serial=''; for(const re of serialPatterns){const m=text.match(re);if(m){serial=m[1].trim().split(/\s{2,}/)[0];break}}
