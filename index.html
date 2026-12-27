@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SchrankManager</title>
+<meta name="theme-color" content="#17191c">
+<meta name="description" content="Kunden und Sicherheitsschränke lokal verwalten und Standorte auf der Karte anzeigen.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+:root{--bg:#17191c;--card:#222529;--ink:#f1f3f5;--muted:#a3abb4;--line:#383d43;--blue:#d2d6da;--blue2:#343a40;--red:#ff7777}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+header{background:#0d0f11;color:#f5f6f7;padding:22px max(24px,calc((100vw - 1200px)/2));display:flex;align-items:center;justify-content:space-between;gap:18px;border-bottom:1px solid #34383d}
+header h1{margin:0;font-size:23px}header p{margin:4px 0 0;color:#aab1b8;font-size:13px}
+main{max-width:1200px;margin:26px auto;padding:0 22px}.layout{display:grid;grid-template-columns:310px 1fr;gap:20px}
+.panel,.card{background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 3px 14px #0005}
+.panel{padding:18px;height:fit-content}.content{min-width:0}.toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+h2{font-size:20px;margin:0}h3{font-size:16px;margin:0 0 12px}.muted{color:var(--muted)}.small{font-size:12px}
+button{border:0;border-radius:9px;padding:10px 14px;font-weight:650;cursor:pointer;background:var(--blue);color:white}
+button.secondary{background:var(--blue2);color:var(--blue)}button.danger{background:#402829;color:var(--red)}button.ghost{background:transparent;color:var(--muted);padding:7px}
+input,textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:10px 11px;font:inherit;background:#191c20;color:var(--ink)}
+textarea{resize:vertical;min-height:75px}label{display:block;font-size:13px;font-weight:650;margin:10px 0 5px}
+.customer{padding:12px;border:1px solid var(--line);border-radius:10px;margin-top:9px;cursor:pointer}
+.customer.active{border-color:var(--blue);background:var(--blue2)}.customer strong{display:block}.customer span{font-size:12px;color:var(--muted)}
+.empty{padding:34px;text-align:center;border:1px dashed #555d65;border-radius:12px;color:var(--muted);background:#202327}
+.stats{display:flex;gap:10px;margin-bottom:16px}.stat{padding:12px 15px;flex:1}.stat b{font-size:22px;display:block}.stat span{font-size:12px;color:var(--muted)}
+.cabinet{display:grid;grid-template-columns:130px 1fr auto;gap:15px;padding:15px;margin-bottom:12px;align-items:start}
+.photo{width:130px;height:105px;border-radius:9px;object-fit:cover;background:#343a40;display:grid;place-items:center;color:#c0c6cc;font-size:12px;text-align:center}
+.details h3{margin:0 0 5px}.details p{margin:3px 0;color:#c0c6cc;font-size:13px}.actions{display:flex;gap:6px;flex-wrap:wrap}
+#map{height:360px;border-radius:12px;border:1px solid var(--line);overflow:hidden;background:#30363b}
+.mapnote{font-size:12px;color:var(--muted);margin:8px 0 0}
+dialog{border:1px solid #444a50;border-radius:15px;padding:0;width:min(560px,calc(100% - 28px));background:#222529;color:var(--ink);box-shadow:0 18px 70px #000b}
+dialog::backdrop{background:#000b}.modal{padding:22px}.modalhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.full{grid-column:1/-1}.modalfoot{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.suggestions{border:1px solid var(--line);border-radius:9px;margin-top:6px;max-height:220px;overflow:auto;background:white;box-shadow:0 6px 18px #17212b12}
+.suggestion{padding:10px 12px;cursor:pointer;border-bottom:1px solid var(--line)}
+.suggestion:last-child{border-bottom:0}.suggestion:hover{background:var(--blue2)}
+.suggestion strong{display:block}.suggestion span{display:block;color:var(--muted);font-size:12px}
+.searchstatus{font-size:12px;color:var(--muted);margin:5px 0}
+.notice{background:#302d27;border:1px solid #62583d;border-radius:9px;padding:10px 12px;font-size:12px;color:#e5d6a8;margin-top:16px}
+.tabs{display:flex;gap:8px;margin:0 0 14px}.tab{background:#30353a;color:#e0e4e8}.tab.active{background:#d2d6da;color:#151719}
+@media(max-width:800px){.layout{grid-template-columns:1fr}.cabinet{grid-template-columns:90px 1fr}.photo{width:90px;height:90px}.actions{grid-column:2}.stats{flex-wrap:wrap}}
+@media(max-width:480px){.cabinet{grid-template-columns:1fr}.photo{width:100%;height:140px}.actions{grid-column:1}.formgrid{grid-template-columns:1fr}}
+</style>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+</head>
+<body>
+<header><div><h1>SchrankManager</h1><p>Kunden und Sicherheitsschränke · lokale PC-Vorschau</p></div><span class="small">Version 1.0 – Demo</span></header>
+<main>
+<div class="layout">
+<aside class="panel">
+  <div class="toolbar"><h2>Kunden</h2><button onclick="openCustomer()">+ Neu</button></div>
+  <input id="customerSearch" placeholder="Kunden suchen…" oninput="renderCustomers()">
+  <div id="customerList"></div>
+  <div class="notice">Die Vorschau speichert Testdaten lokal in diesem Browser (LocalStorage). Sie ist unabhängig von der Android-App.</div>
+</aside>
+<section class="content">
+  <div id="welcome" class="empty"><h2>Willkommen im SchrankManager</h2><p>Lege links einen Kunden an oder wähle einen vorhandenen Kunden aus.</p><button onclick="openCustomer()">Ersten Kunden anlegen</button></div>
+  <div id="customerView" hidden>
+    <div class="toolbar"><div><h2 id="customerTitle"></h2><div class="muted small" id="customerSub"></div></div><div class="actions"><button class="secondary" onclick="editCustomer()">Kunde bearbeiten</button><button onclick="openCabinet()">+ Schrank erfassen</button></div></div>
+    <div class="stats"><div class="card stat"><b id="cabinetCount">0</b><span>Schränke</span></div><div class="card stat"><b id="gpsCount">0</b><span>Mit GPS-Position</span></div></div>
+    <div class="tabs"><button class="tab active" id="listTab" onclick="showTab('list')">Schrankliste</button><button class="tab" id="mapTab" onclick="showTab('map')">Karte</button></div>
+    <div id="cabinetList"></div>
+    <div id="mapPanel" hidden><div id="map"></div><p class="mapnote">Die Karte nutzt einen alternativen Esri-Kartenserver und benötigt eine Internetverbindung. Standorte werden nur angezeigt, wenn GPS-Koordinaten gespeichert sind.</p></div>
+  </div>
+</section>
+</div>
+</main>
+
+<dialog id="customerDialog"><form class="modal" onsubmit="saveCustomer(event)">
+  <div class="modalhead"><h2 id="customerDialogTitle">Neuer Kunde</h2><button type="button" class="ghost" onclick="closeDialog('customerDialog')">✕</button></div>
+  <input type="hidden" id="customerId">
+  <label>Firmenname *</label><input id="cName" required autocomplete="off" placeholder="Firmennamen eingeben…" oninput="searchCompanies()">
+  <div id="companySuggestions" class="suggestions" hidden></div>
+  <div id="companySearchStatus" class="searchstatus">Open-Data-Suche: mindestens 3 Zeichen eingeben. Quelle: OpenStreetMap-Mitwirkende (ODbL), Suche über Photon.</div>
+  <div class="formgrid">
+    <div><label>Ansprechpartner</label><input id="cContact"></div><div><label>Telefon</label><input id="cPhone"></div>
+    <div><label>PLZ</label><input id="cPostcode" autocomplete="postal-code" placeholder="z. B. 84061"></div>
+    <div><label>Ort</label><input id="cCity" autocomplete="address-level2" placeholder="z. B. Ergoldsbach"></div>
+    <div><label>Straße</label><input id="cStreet" autocomplete="address-line1" placeholder="z. B. Bahnhofstraße"></div>
+    <div><label>Hausnummer</label><input id="cHouseNumber" placeholder="z. B. 12a"></div>
+    <div class="full"><label>E-Mail</label><input id="cEmail" type="email"></div>
+  </div>
+  <div class="modalfoot"><button type="button" class="secondary" onclick="closeDialog('customerDialog')">Abbrechen</button><button>Speichern</button></div>
+</form></dialog>
+
+<dialog id="cabinetDialog"><form class="modal" onsubmit="saveCabinet(event)">
+  <div class="modalhead"><h2 id="cabinetDialogTitle">Sicherheitsschrank erfassen</h2><button type="button" class="ghost" onclick="closeDialog('cabinetDialog')">✕</button></div>
+  <input type="hidden" id="cabinetId">
+  <label>Seriennummer</label><input id="serial">
+  <div class="formgrid"><div><label>Modell</label><input id="model"></div><div><label>Baujahr</label><input id="year" inputmode="numeric" placeholder="z. B. 2022"></div></div>
+  <label>Besonderheiten</label><textarea id="special" placeholder="Zusätzliche Hinweise zum Schrank…"></textarea>
+  <label>Foto des Typenschilds</label><input id="photo" type="file" accept="image/*" capture="environment" onchange="previewPhoto(event)">
+  <img id="photoPreview" alt="Foto-Vorschau" style="display:none;max-width:100%;max-height:160px;margin-top:9px;border-radius:8px">
+  <div class="actions" style="margin-top:12px"><button type="button" class="secondary" onclick="readPhotoText()">Foto-Texterkennung (Demo)</button><button type="button" class="secondary" onclick="getGPS()">GPS-Position übernehmen</button></div>
+  <p class="small muted" id="ocrStatus">OCR: In dieser PC-Vorschau nicht integriert. In der Android-App ist ML Kit vorgesehen.</p>
+  <p class="small muted" id="gpsStatus">Noch keine GPS-Position erfasst.</p>
+  <div class="modalfoot"><button type="button" class="secondary" onclick="closeDialog('cabinetDialog')">Abbrechen</button><button>Schrank speichern</button></div>
+</form></dialog>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+function makeId(){return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'id-'+Date.now()+'-'+Math.random().toString(16).slice(2)}
+function loadData(){
+  try { return JSON.parse(localStorage.getItem('schrankmanager_demo') || '{"customers":[],"cabinets":[]}'); }
+  catch(e) { return {customers:[],cabinets:[]}; }
+}
+let data = loadData();
+let storageWarning = false;
+let selected = null, photoData = '', gps = null, mapObj = null, mapMarkers = [];
+let companySearchTimer = null, companySearchController = null, lastCompanySearchAt = 0, selectedCompanyLocation = null;
+const $ = id => document.getElementById(id);
+function persist(){
+  try { localStorage.setItem('schrankmanager_demo',JSON.stringify(data)); storageWarning=false; }
+  catch(e) { storageWarning=true; }
+  render();
+  if(storageWarning) alert('Die Daten konnten in diesem Browser nicht dauerhaft gespeichert werden. Bitte die HTML-Datei über einen lokalen Webserver öffnen oder einen anderen Browser verwenden.');
+}
+function esc(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function render(){renderCustomers();renderSelected()}
+function customerAddress(c){
+ if(!c)return '';
+ // Rückwärtskompatibilität für Kunden, die mit der alten einteiligen Adresse gespeichert wurden.
+ if(c.street||c.houseNumber||c.postcode||c.city)
+   return [[c.street,c.houseNumber].filter(Boolean).join(' '),[c.postcode,c.city].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+ return c.address||'';
+}
+function renderCustomers(){
+ const q=$('customerSearch').value.toLowerCase();
+ $('customerList').innerHTML=data.customers.filter(c=>c.name.toLowerCase().includes(q)).map(c=>`<div class="customer ${selected===c.id?'active':''}" onclick="selectCustomer('${c.id}')"><strong>${esc(c.name)}</strong><span>${esc(customerAddress(c)||'Keine Adresse')} · ${data.cabinets.filter(x=>x.customerId===c.id).length} Schränke</span></div>`).join('') || '<p class="muted small">Noch keine Kunden vorhanden.</p>';
+}
+function selectCustomer(id){selected=id;showTab('list');render()}
+function renderSelected(){
+ const c=data.customers.find(x=>x.id===selected);$('welcome').hidden=!!c;$('customerView').hidden=!c;if(!c)return;
+ const cs=data.cabinets.filter(x=>x.customerId===selected);
+ $('customerTitle').textContent=c.name;$('customerSub').textContent=[c.contact,customerAddress(c),c.phone].filter(Boolean).join(' · ');
+ $('cabinetCount').textContent=cs.length;$('gpsCount').textContent=cs.filter(x=>x.lat!=null).length;
+ $('cabinetList').innerHTML=cs.map(x=>`<article class="card cabinet">
+ ${x.photo?`<img class="photo" src="${x.photo}" alt="Typenschild">`:'<div class="photo">Kein Foto</div>'}
+ <div class="details"><h3>${esc(x.model||'Modell nicht angegeben')}</h3><p><b>Seriennummer:</b> ${esc(x.serial||'–')}</p><p><b>Baujahr:</b> ${esc(x.year||'–')}</p><p><b>Besonderheiten:</b> ${esc(x.special||'–')}</p><p class="small muted">${x.lat!=null?`GPS: ${x.lat.toFixed(6)}, ${x.lng.toFixed(6)}`:'Kein GPS-Standort'}</p></div>
+ <div class="actions"><button class="secondary" onclick="editCabinet('${x.id}')">Bearbeiten</button><button class="danger" onclick="deleteCabinet('${x.id}')">Löschen</button></div></article>`).join('') || '<div class="empty">Bei diesem Kunden sind noch keine Schränke erfasst.<br><br><button onclick="openCabinet()">Ersten Schrank hinzufügen</button></div>';
+ if(!$('mapPanel').hidden) setTimeout(drawMap,100);
+}
+function openCustomer(id=null){
+ const c=data.customers.find(x=>x.id===id);
+ $('customerDialogTitle').textContent=c?'Kunde bearbeiten':'Neuer Kunde';
+ $('customerId').value=c?.id||'';$('cName').value=c?.name||'';$('cContact').value=c?.contact||'';
+ $('cPhone').value=c?.phone||'';
+ // Ältere Datensätze mit einem einzigen Adressfeld möglichst in die neuen Felder aufteilen.
+ const legacy=(c?.address||'').split(',').map(v=>v.trim());
+ const oldStreet=(legacy[0]||'').match(/^(.*?)(?:\\s+(\\d+[a-zA-Z]?(?:[-/]\\d+[a-zA-Z]?)?))?$/);
+ $('cStreet').value=c?.street??(oldStreet?.[1]||'');
+ $('cHouseNumber').value=c?.houseNumber??(oldStreet?.[2]||'');
+ const oldZipCity=(legacy[1]||'').match(/^(\\d{4,5})\\s+(.+)$/);
+ $('cPostcode').value=c?.postcode??(oldZipCity?.[1]||'');
+ $('cCity').value=c?.city??(oldZipCity?.[2]||'');
+ $('cEmail').value=c?.email||'';
+ selectedCompanyLocation=c?.lat!=null?{lat:c.lat,lng:c.lng}:null;
+ $('companySuggestions').hidden=true;$('companySuggestions').innerHTML='';
+ $('companySearchStatus').textContent='Open-Data-Suche: mindestens 3 Zeichen eingeben. Quelle: OpenStreetMap-Mitwirkende (ODbL), Suche über Photon.';
+ $('customerDialog').showModal();
+}
+function searchCompanies(){
+ const q=$('cName').value.trim();
+ clearTimeout(companySearchTimer);
+ if(companySearchController) companySearchController.abort();
+ $('companySuggestions').hidden=true;
+ if(q.length<3){$('companySearchStatus').textContent='Mindestens 3 Zeichen eingeben. © OpenStreetMap-Mitwirkende.';return}
+ $('companySearchStatus').textContent='Suche nach passenden Firmen und Orten…';
+ companySearchTimer=setTimeout(runCompanySearch,1000);
+}
+async function runCompanySearch(){
+ const q=$('cName').value.trim();
+ if(q.length<3)return;
+ const wait=Math.max(0,1100-(Date.now()-lastCompanySearchAt));
+ if(wait) await new Promise(resolve=>setTimeout(resolve,wait));
+ if(q!==$('cName').value.trim())return;
+ if(companySearchController)companySearchController.abort();
+ companySearchController=new AbortController();
+ lastCompanySearchAt=Date.now();
+ try{
+  const url='https://photon.komoot.io/api/?q='+encodeURIComponent(q)+'&limit=7&lang=de&lat=48.7&lon=12.2';
+  const response=await fetch(url,{signal:companySearchController.signal,headers:{'Accept':'application/json'}});
+  if(!response.ok)throw new Error('HTTP '+response.status);
+  const json=await response.json();
+  if(q!==$('cName').value.trim())return;
+  const features=(json.features||[]).filter(f=>f.properties);
+  const box=$('companySuggestions');
+  if(!features.length){box.hidden=true;$('companySearchStatus').textContent='Keine Treffer. Du kannst die Kundendaten weiterhin manuell eingeben.';return}
+  box.innerHTML=features.map((f,i)=>{
+   const p=f.properties, name=p.name||p.street||'Unbenannter Eintrag';
+   const addr=[p.street,p.housenumber].filter(Boolean).join(' ')+(p.postcode||p.city?((p.street||p.housenumber)?', ':'')+[p.postcode,p.city].filter(Boolean).join(' '):'');
+   const extra=[p.state,p.country].filter(Boolean).join(', ');
+   return `<div class="suggestion" role="button" tabindex="0" onclick="chooseCompany(${i})" onkeydown="if(event.key==='Enter')chooseCompany(${i})"><strong>${esc(name)}</strong><span>${esc([addr,extra].filter(Boolean).join(' · ')||p.label||'Adresse nicht vollständig verfügbar')}</span></div>`;
+  }).join('');
+  window.companySearchResults=features;
+  box.hidden=false;
+  $('companySearchStatus').textContent='Suchergebnisse aus OpenStreetMap – bitte den passenden Eintrag auswählen.';
+ }catch(err){
+  if(err.name==='AbortError')return;
+  $('companySuggestions').hidden=true;
+  $('companySearchStatus').textContent='Suche momentan nicht erreichbar. Bitte später erneut versuchen oder Daten manuell eingeben.';
+ }
+}
+function chooseCompany(index){
+ const f=window.companySearchResults?.[index];if(!f)return;
+ const p=f.properties||{}, c=f.geometry?.coordinates||[];
+ $('cName').value=p.name||$('cName').value;
+ $('cStreet').value=p.street||'';
+ $('cHouseNumber').value=p.housenumber||'';
+ $('cPostcode').value=p.postcode||'';
+ $('cCity').value=p.city||p.name||'';
+ selectedCompanyLocation=c.length>=2?{lng:Number(c[0]),lat:Number(c[1])}:null;
+ $('companySuggestions').hidden=true;
+ $('companySearchStatus').textContent=selectedCompanyLocation?'Firmendaten und Kartenposition übernommen. Bitte prüfen und speichern.':'Adressvorschlag übernommen. Bitte Angaben prüfen und GPS ggf. manuell ergänzen.';
+}
+function editCustomer(){openCustomer(selected)}
+function saveCustomer(e){
+ e.preventDefault();
+ const id=$('customerId').value;
+ const name=$('cName').value.trim();
+ if(!name){alert('Bitte einen Firmennamen eingeben.');return}
+ const c={id:id||makeId(),name,contact:$('cContact').value.trim(),phone:$('cPhone').value.trim(),
+  street:$('cStreet').value.trim(),houseNumber:$('cHouseNumber').value.trim(),
+  postcode:$('cPostcode').value.trim(),city:$('cCity').value.trim(),
+  email:$('cEmail').value.trim(),lat:selectedCompanyLocation?.lat??null,lng:selectedCompanyLocation?.lng??null};
+ if(id)data.customers=data.customers.map(x=>x.id===id?c:x);else{data.customers.push(c);selected=c.id}
+ closeDialog('customerDialog');persist();
+}
+function openCabinet(id=null){const x=data.cabinets.find(x=>x.id===id);$('cabinetDialogTitle').textContent=x?'Schrank bearbeiten':'Sicherheitsschrank erfassen';$('cabinetId').value=x?.id||'';$('serial').value=x?.serial||'';$('model').value=x?.model||'';$('year').value=x?.year||'';$('special').value=x?.special||'';photoData=x?.photo||'';gps=x?.lat!=null?{lat:x.lat,lng:x.lng}:null;$('photo').value='';$('photoPreview').style.display=photoData?'block':'none';if(photoData)$('photoPreview').src=photoData;$('gpsStatus').textContent=gps?`GPS: ${gps.lat.toFixed(6)}, ${gps.lng.toFixed(6)}`:'Noch keine GPS-Position erfasst.';$('cabinetDialog').showModal()}
+function editCabinet(id){openCabinet(id)}
+function saveCabinet(e){
+ e.preventDefault();
+ if(!selected){alert('Bitte zuerst einen Kunden auswählen.');return}
+ const id=$('cabinetId').value, old=data.cabinets.find(x=>x.id===id);
+ const x={id:id||makeId(),customerId:selected,serial:$('serial').value.trim(),model:$('model').value.trim(),year:$('year').value.trim(),special:$('special').value.trim(),photo:photoData,lat:gps?.lat??null,lng:gps?.lng??null};
+ if(old)data.cabinets=data.cabinets.map(v=>v.id===id?x:v);else data.cabinets.push(x);
+ closeDialog('cabinetDialog');persist();
+}
+function deleteCabinet(id){if(confirm('Diesen Schrank wirklich löschen?')){data.cabinets=data.cabinets.filter(x=>x.id!==id);persist()}}
+function closeDialog(id){$(id).close()}
+function previewPhoto(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{photoData=r.result;$('photoPreview').src=photoData;$('photoPreview').style.display='block'};r.readAsDataURL(f)}
+function readPhotoText(){$('ocrStatus').textContent='Die Texterkennung ist in dieser HTML-Demo nicht verfügbar. Bitte Felder manuell ausfüllen. Die Android-Version verwendet ML Kit OCR.'}
+function getGPS(){if(!navigator.geolocation){$('gpsStatus').textContent='GPS/Standort im Browser nicht verfügbar.';return}$('gpsStatus').textContent='Standort wird ermittelt…';navigator.geolocation.getCurrentPosition(p=>{gps={lat:p.coords.latitude,lng:p.coords.longitude};$('gpsStatus').textContent=`GPS übernommen: ${gps.lat.toFixed(6)}, ${gps.lng.toFixed(6)}`},err=>{$('gpsStatus').textContent='Standort nicht verfügbar. Bitte Browser-Berechtigung prüfen.'},{enableHighAccuracy:true,timeout:12000})}
+function showTab(tab){$('cabinetList').hidden=tab!=='list';$('mapPanel').hidden=tab!=='map';$('listTab').classList.toggle('active',tab==='list');$('mapTab').classList.toggle('active',tab==='map');if(tab==='map')setTimeout(drawMap,150)}
+function drawMap(){const points=data.cabinets.filter(x=>x.customerId===selected&&x.lat!=null&&x.lng!=null);if(!window.L){$('map').innerHTML='<div class="empty">Kartenbibliothek konnte nicht geladen werden. Internetverbindung prüfen.</div>';return}if(!mapObj){mapObj=L.map('map').setView(points.length?[points[0].lat,points[0].lng]:[51.1657,10.4515],points.length?13:6);
+ // Alternativer Kartenserver statt des blockierten Standard-OSM-Kachelservers.
+ L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{
+   attribution:'Tiles &copy; Esri — Sources: Esri, HERE, Garmin, OpenStreetMap contributors',
+   maxZoom:19
+ }).addTo(mapObj)}mapMarkers.forEach(m=>mapObj.removeLayer(m));mapMarkers=[];if(points.length){points.forEach(x=>{const m=L.marker([x.lat,x.lng]).addTo(mapObj).bindPopup(`<b>${esc(x.model||'Sicherheitsschrank')}</b><br>Seriennummer: ${esc(x.serial||'–')}<br>Baujahr: ${esc(x.year||'–')}`);mapMarkers.push(m)});const group=L.featureGroup(mapMarkers);mapObj.fitBounds(group.getBounds().pad(.2))}else{mapObj.setView([51.1657,10.4515],6);$('map').insertAdjacentHTML('beforeend','<div id="noPoints" class="empty" style="position:relative;margin:-190px auto 0;max-width:340px;z-index:500">Für diesen Kunden sind noch keine GPS-Standorte gespeichert.</div>')}setTimeout(()=>mapObj.invalidateSize(),100)}
+render();
+</script>
+<script>
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(console.error));
+}
+</script>
+</body></html>
