@@ -21,6 +21,7 @@ button{border:0;border-radius:9px;padding:10px 14px;font-weight:650;cursor:point
 button.secondary{background:var(--blue2);color:var(--blue)}button.danger{background:#402829;color:var(--red)}button.ghost{background:transparent;color:var(--muted);padding:7px}
 input,textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:10px 11px;font:inherit;background:#191c20;color:var(--ink)}
 textarea{resize:vertical;min-height:75px}label{display:block;font-size:13px;font-weight:650;margin:10px 0 5px}
+.mainmenu{display:grid;gap:8px}.customer-results{max-height:55vh;overflow:auto;margin-top:10px}.menubtn{text-align:left;background:#30353a;color:#e5e9ed;border:1px solid var(--line);padding:12px 13px}.menubtn:hover{background:#3a4148}.dividerline{height:1px;background:var(--line);margin:18px 0}
 .customer{padding:12px;border:1px solid var(--line);border-radius:10px;margin-top:9px;cursor:pointer}
 .customer.active{border-color:var(--blue);background:var(--blue2)}.customer strong{display:block}.customer span{font-size:12px;color:var(--muted)}
 .empty{padding:34px;text-align:center;border:1px dashed #555d65;border-radius:12px;color:var(--muted);background:#202327}
@@ -49,10 +50,14 @@ dialog::backdrop{background:#000b}.modal{padding:22px}.modalhead{display:flex;ju
 <main>
 <div class="layout">
 <aside class="panel">
-  <div class="toolbar"><h2>Kunden</h2><button onclick="openCustomer()">+ Neu</button></div>
-  <input id="customerSearch" placeholder="Kunden suchen…" oninput="renderCustomers()">
-  <div id="customerList"></div>
-  <div class="notice">Die Vorschau speichert Testdaten lokal in diesem Browser (LocalStorage). Sie ist unabhängig von der Android-App.</div>
+  <h2 style="margin-bottom:14px">Menü</h2>
+  <nav class="mainmenu" aria-label="Hauptmenü">
+    <button class="menubtn" onclick="openCustomer()">＋ Neuen Kunden hinzufügen</button>
+    <button type="button" class="menubtn" onclick="openCustomerSearch()">⌕ Kunden suchen</button>
+    <button class="menubtn" onclick="openSettings()">⚙ Einstellungen</button>
+    <button class="menubtn" onclick="openImportExport()">⇅ Import/Export</button>
+  </nav>
+  <div class="notice">Die Daten werden lokal in diesem Browser gespeichert. Sie sind unabhängig von der Android-App.</div>
 </aside>
 <section class="content">
   <div id="welcome" class="empty"><h2>Willkommen im SchrankManager</h2><p>Lege links einen Kunden an oder wähle einen vorhandenen Kunden aus.</p><button onclick="openCustomer()">Ersten Kunden anlegen</button></div>
@@ -99,9 +104,117 @@ dialog::backdrop{background:#000b}.modal{padding:22px}.modalhead{display:flex;ju
   <div class="modalfoot"><button type="button" class="secondary" onclick="closeDialog('cabinetDialog')">Abbrechen</button><button>Schrank speichern</button></div>
 </form></dialog>
 
+<dialog id="importExportDialog"><div class="modal">
+  <div class="modalhead"><h2>Import/Export</h2><button class="ghost" onclick="closeDialog('importExportDialog')">✕</button></div>
+  <p class="muted small">Daten sichern, wiederherstellen oder in Excel weiterverarbeiten.</p>
+  <div class="settings-actions">
+    <button class="secondary" onclick="exportJSON()">JSON-Backup exportieren</button>
+    <button class="secondary" onclick="document.getElementById('importFile').click()">Datei importieren (JSON/Excel)</button>
+    <button onclick="exportExcel()">Excel-Datei exportieren</button>
+  </div>
+  <input id="importFile" type="file" accept=".json,.xlsx,.xls" hidden onchange="importDataFile(event)">
+  <p class="small muted">Hinweis: Ein Import ersetzt den aktuell gespeicherten Datenbestand. Fotos werden im JSON-Backup mitgesichert; Excel enthält die Stammdaten und GPS-Koordinaten.</p>
+  <div class="modalfoot"><button class="secondary" onclick="closeDialog('importExportDialog')">Schließen</button></div>
+</div></dialog>
+<dialog id="customerSearchDialog"><div class="modal">
+  <div class="modalhead"><h2>Kunden suchen</h2><button type="button" class="ghost" onclick="closeDialog('customerSearchDialog')">✕</button></div>
+  <input id="customerSearch" placeholder="Kundenname eingeben…" oninput="renderCustomers()" autocomplete="off">
+  <div id="customerList" class="customer-results"></div>
+  <div class="modalfoot"><button type="button" class="secondary" onclick="closeDialog('customerSearchDialog')">Schließen</button></div>
+</div></dialog>
+<dialog id="settingsDialog"><div class="modal">
+  <div class="modalhead"><h2>Einstellungen</h2><button class="ghost" onclick="closeDialog('settingsDialog')">✕</button></div>
+  <h3>Speicher & Daten</h3>
+  <p>Der SchrankManager speichert seine Daten lokal im Browser dieses Geräts.</p>
+  <div class="card" style="padding:13px;margin:12px 0">
+    <div class="small muted">Aktueller Datenbestand</div>
+    <strong id="settingsCounts">0 Kunden · 0 Schränke</strong>
+  </div>
+  <p class="small muted">Für eine Datensicherung regelmäßig unter „Import/Export“ ein JSON-Backup erstellen. Die lokale Browser-Speicherung wird nicht automatisch mit anderen Geräten synchronisiert.</p>
+  <div class="modalfoot"><button class="secondary" onclick="closeDialog('settingsDialog')">Schließen</button></div>
+</div></dialog>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script>
+
+function openCustomerSearch(){
+ $('customerSearch').value='';
+ renderCustomers();
+ $('customerSearchDialog').showModal();
+ $('customerSearch').focus();
+}
+function openImportExport(){$('importExportDialog').showModal()}
+function openSettings(){
+ $('settingsCounts').textContent=data.customers.length+' Kunden · '+data.cabinets.length+' Schränke';
+ $('settingsDialog').showModal();
+}
+function downloadBlob(blob, filename){
+ const url=URL.createObjectURL(blob), a=document.createElement('a');
+ a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function exportJSON(){
+ const payload={format:'SchrankManager-Backup',version:1,exportedAt:new Date().toISOString(),data};
+ downloadBlob(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),'SchrankManager-Backup-'+new Date().toISOString().slice(0,10)+'.json');
+}
+function exportExcel(){
+ if(!window.XLSX){alert('Die Excel-Bibliothek konnte nicht geladen werden. Bitte Internetverbindung prüfen.');return}
+ const customers=data.customers.map(c=>({
+  KundenID:c.id,Firmenname:c.name,Ansprechpartner:c.contact||'',Telefon:c.phone||'',
+  Strasse:c.street||'',Hausnummer:c.houseNumber||'',PLZ:c.postcode||'',Ort:c.city||'',
+  Email:c.email||'',Breitengrad:c.lat??'',Laengengrad:c.lng??''
+ }));
+ const cabinets=data.cabinets.map(x=>{
+  const c=data.customers.find(v=>v.id===x.customerId)||{};
+  return {KundenID:x.customerId,Firmenname:c.name||'',SchrankID:x.id,Seriennummer:x.serial||'',
+   Modell:x.model||'',Baujahr:x.year||'',Besonderheiten:x.special||'',
+   Breitengrad:x.lat??'',Laengengrad:x.lng??'',FotoVorhanden:x.photo?'Ja':'Nein'};
+ });
+ const wb=XLSX.utils.book_new();
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(customers),'Kunden');
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(cabinets),'Sicherheitsschraenke');
+ XLSX.writeFile(wb,'SchrankManager-Export-'+new Date().toISOString().slice(0,10)+'.xlsx');
+}
+async function importDataFile(event){
+ const file=event.target.files?.[0];if(!file)return;
+ try{
+  let incoming;
+  if(/\.json$/i.test(file.name)){
+   const parsed=JSON.parse(await file.text());
+   incoming=parsed.data||parsed;
+  }else if(/\.(xlsx|xls)$/i.test(file.name)){
+   if(!window.XLSX)throw new Error('Excel-Bibliothek konnte nicht geladen werden. Bitte Internetverbindung prüfen.');
+   const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});
+   const customerRows=wb.Sheets.Kunden?XLSX.utils.sheet_to_json(wb.Sheets.Kunden,{defval:''}):[];
+   const cabinetRows=wb.Sheets.Sicherheitsschraenke?XLSX.utils.sheet_to_json(wb.Sheets.Sicherheitsschraenke,{defval:''}):[];
+   if(!customerRows.length && !cabinetRows.length)throw new Error('Keine Tabellen „Kunden“ oder „Sicherheitsschraenke“ gefunden.');
+   const customers=customerRows.map(r=>({
+    id:String(r.KundenID||makeId()),name:String(r.Firmenname||'').trim(),
+    contact:String(r.Ansprechpartner||''),phone:String(r.Telefon||''),
+    street:String(r.Strasse||''),houseNumber:String(r.Hausnummer||''),
+    postcode:String(r.PLZ||''),city:String(r.Ort||''),email:String(r.Email||''),
+    lat:r.Breitengrad===''||r.Breitengrad==null?null:Number(r.Breitengrad),
+    lng:r.Laengengrad===''||r.Laengengrad==null?null:Number(r.Laengengrad)
+   })).filter(c=>c.name);
+   const cabinets=cabinetRows.map(r=>({
+    id:String(r.SchrankID||makeId()),customerId:String(r.KundenID||''),
+    serial:String(r.Seriennummer||''),model:String(r.Modell||''),year:String(r.Baujahr||''),
+    special:String(r.Besonderheiten||''),photo:'', 
+    lat:r.Breitengrad===''||r.Breitengrad==null?null:Number(r.Breitengrad),
+    lng:r.Laengengrad===''||r.Laengengrad==null?null:Number(r.Laengengrad)
+   })).filter(x=>x.customerId);
+   incoming={customers,cabinets};
+  }else throw new Error('Bitte eine JSON- oder Excel-Datei auswählen.');
+  if(!Array.isArray(incoming.customers)||!Array.isArray(incoming.cabinets))throw new Error('Datei enthält keine gültige SchrankManager-Datenstruktur.');
+  if(!confirm('Import ersetzt die aktuell im Browser gespeicherten Kunden und Schränke. Vorhandene Daten vorher als JSON sichern. Fortfahren?'))return;
+  data={customers:incoming.customers,cabinets:incoming.cabinets};
+  selected=data.customers[0]?.id||null;persist();
+  alert('Import erfolgreich: '+data.customers.length+' Kunden und '+data.cabinets.length+' Schränke geladen.');
+ }catch(err){alert('Import fehlgeschlagen: '+(err.message||'Datei konnte nicht gelesen werden.'))}
+ finally{event.target.value=''}
+}
+
 function makeId(){return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'id-'+Date.now()+'-'+Math.random().toString(16).slice(2)}
 function loadData(){
   try { return JSON.parse(localStorage.getItem('schrankmanager_demo') || '{"customers":[],"cabinets":[]}'); }
