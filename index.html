@@ -23,7 +23,7 @@ input,textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding
 textarea{resize:vertical;min-height:75px}label{display:block;font-size:13px;font-weight:650;margin:10px 0 5px}
 .mainmenu{display:grid;gap:8px}.customer-results{max-height:55vh;overflow:auto;margin-top:10px}.menubtn{text-align:left;background:#30353a;color:#e5e9ed;border:1px solid var(--line);padding:12px 13px}.menubtn:hover{background:#3a4148}.dividerline{height:1px;background:var(--line);margin:18px 0}
 .customer{padding:12px;border:1px solid var(--line);border-radius:10px;margin-top:9px;cursor:pointer}
-.customer.active{border-color:var(--blue);background:var(--blue2)}.customer strong{display:block}.customer span{font-size:12px;color:var(--muted)}
+.customer.active{border-color:var(--blue);background:var(--blue2)}.customer[role="button"]{cursor:pointer}.customer[role="button"]:hover{border-color:#9aa4ad;background:#30363c}.customer strong{display:block}.customer span{font-size:12px;color:var(--muted)}
 .empty{padding:34px;text-align:center;border:1px dashed #555d65;border-radius:12px;color:var(--muted);background:#202327}
 .stats{display:flex;gap:10px;margin-bottom:16px}.stat{padding:12px 15px;flex:1}.stat b{font-size:22px;display:block}.stat span{font-size:12px;color:var(--muted)}
 .cabinet{display:grid;grid-template-columns:130px 1fr auto;gap:15px;padding:15px;margin-bottom:12px;align-items:start}
@@ -118,7 +118,7 @@ dialog::backdrop{background:#000b}.modal{padding:22px}.modalhead{display:flex;ju
 </div></dialog>
 <dialog id="customerSearchDialog"><div class="modal">
   <div class="modalhead"><h2>Kunden suchen</h2><button type="button" class="ghost" onclick="closeDialog('customerSearchDialog')">✕</button></div>
-  <input id="customerSearch" placeholder="Kundenname eingeben…" oninput="renderCustomers()" autocomplete="off">
+  <input id="customerSearch" placeholder="Kundenname eingeben…" oninput="renderCustomers()" onkeydown="handleCustomerSearchKey(event)" autocomplete="off">
   <div id="customerList" class="customer-results"></div>
   <div class="modalfoot"><button type="button" class="secondary" onclick="closeDialog('customerSearchDialog')">Schließen</button></div>
 </div></dialog>
@@ -242,9 +242,28 @@ function customerAddress(c){
 }
 function renderCustomers(){
  const q=$('customerSearch').value.toLowerCase();
- $('customerList').innerHTML=data.customers.filter(c=>c.name.toLowerCase().includes(q)).map(c=>`<div class="customer ${selected===c.id?'active':''}" onclick="selectCustomer('${c.id}')"><strong>${esc(c.name)}</strong><span>${esc(customerAddress(c)||'Keine Adresse')} · ${data.cabinets.filter(x=>x.customerId===c.id).length} Schränke</span></div>`).join('') || '<p class="muted small">Noch keine Kunden vorhanden.</p>';
+ $('customerList').innerHTML=data.customers.filter(c=>c.name.toLowerCase().includes(q)).map(c=>`<div class="customer ${selected===c.id?'active':''}" role="button" tabindex="0" onclick="selectCustomer('${c.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectCustomer('${c.id}')}"><strong>${esc(c.name)}</strong><span>${esc(customerAddress(c)||'Keine Adresse')} · ${data.cabinets.filter(x=>x.customerId===c.id).length} Schränke</span></div>`).join('') || '<p class="muted small">Noch keine Kunden vorhanden.</p>';
 }
-function selectCustomer(id){selected=id;showTab('list');render()}
+function selectCustomer(id){
+ const customer=data.customers.find(c=>c.id===id);
+ if(!customer)return;
+ selected=id;
+ if($('customerSearchDialog').open) closeDialog('customerSearchDialog');
+ showTab('list');
+ render();
+}
+function handleCustomerSearchKey(event){
+ if(event.key!=='Enter')return;
+ event.preventDefault();
+ const q=$('customerSearch').value.trim().toLocaleLowerCase('de');
+ const matches=data.customers.filter(c=>c.name.toLocaleLowerCase('de').includes(q));
+ if(matches.length===1)selectCustomer(matches[0].id);
+ else if(matches.length>1){
+  const exact=matches.find(c=>c.name.toLocaleLowerCase('de')===q);
+  if(exact)selectCustomer(exact.id);
+  else $('customerList').innerHTML='<p class="small muted">Mehrere Treffer. Bitte den gewünschten Kunden unten auswählen.</p>'+$('customerList').innerHTML;
+ }
+}
 function renderSelected(){
  const c=data.customers.find(x=>x.id===selected);$('welcome').hidden=!!c;$('customerView').hidden=!c;if(!c)return;
  const cs=data.cabinets.filter(x=>x.customerId===selected);
